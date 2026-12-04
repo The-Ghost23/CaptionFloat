@@ -1,0 +1,20 @@
+# Rust and Tauri build output
+/target/
+/src-tauri/target/
+/src-tauri/gen/schemas/
+
+# Offline model weights, interpreter path, and local Python dependencies
+/.local-demo/
+/.venv/
+__pycache__/
+*.py[cod]
+
+# Machine-local configuration
+.DS_Store
+.env
+.env.*
+!.env.example
+
+# Locally generated speech fixtures and demo audio
+/fixtures/*.aiff
+/ui/demo/*.wav

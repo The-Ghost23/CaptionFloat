@@ -1,0 +1,24 @@
+{
+  "productName": "CaptionFloat",
+  "version": "0.1.0",
+  "identifier": "app.captionfloat.desktop",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "CaptionFloat",
+        "width": 900,
+        "height": 720
+      }
+    ],
+    "withGlobalTauri": true,
+    "security": {
+      "assetProtocol": {
+        "enable": true,
+        "scope": []
+      }
+    }
+  }
+}

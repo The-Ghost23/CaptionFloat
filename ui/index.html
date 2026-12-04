@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CaptionFloat</title>
+<link rel="stylesheet" href="player.css">
+<script src="player.js" defer></script>
+</head>
+<body>
+<main>
+  <header>
+    <h1>CaptionFloat</h1>
+    <p>Generate subtitles for a video and watch it here. Processing happens on your Mac.</p>
+  </header>
+  <div class="controls">
+    <button id="choose">Choose video</button>
+    <label>Spoken language
+      <select id="source-language" disabled></select>
+    </label>
+    <label>Subtitle language
+      <select id="target-language" disabled></select>
+    </label>
+    <button id="generate" disabled>Generate captions</button>
+    <button id="cancel" hidden>Cancel</button>
+  </div>
+  <p id="status" role="status">Choose a video to get started. MP4 with H.264 and AAC is recommended.</p>
+  <progress id="progress" aria-label="Generating captions" hidden></progress>
+  <div id="player" hidden>
+    <video id="video" controls playsinline preload="metadata"></video>
+    <div class="player-actions"><button id="fullscreen" aria-pressed="false">Full screen</button></div>
+  </div>
+  <section id="library" aria-labelledby="library-title">
+    <h2 id="library-title">Saved videos</h2>
+    <p id="library-status" role="status">Loading saved videos…</p>
+    <ul id="library-list"></ul>
+  </section>
+</main>
+</body>
+</html>

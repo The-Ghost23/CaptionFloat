@@ -1,0 +1,35 @@
+#[cfg(target_os = "macos")]
+mod languages;
+#[cfg(target_os = "macos")]
+mod library;
+#[cfg(target_os = "macos")]
+mod video;
+
+fn main() {
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = {
+        use tauri::Manager;
+        builder
+            .manage(video::SelectedVideo::default())
+            .manage(video::ProcessingVideo::default())
+            .on_window_event(|window, event| {
+                if matches!(event, tauri::WindowEvent::Destroyed) {
+                    window.state::<video::ProcessingVideo>().stop_on_close();
+                }
+            })
+            .invoke_handler(tauri::generate_handler![
+                video::choose_video,
+                video::start_processing,
+                video::processing_status,
+                video::cancel_processing,
+                video::set_player_fullscreen,
+                library::list_saved_videos,
+                library::open_saved_video,
+                languages::supported_languages
+            ])
+    };
+    builder
+        .run(tauri::generate_context!())
+        .expect("failed to launch CaptionFloat");
+}
