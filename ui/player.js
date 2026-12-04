@@ -5,15 +5,22 @@ const cancel = document.querySelector("#cancel");
 const sourceLanguage = document.querySelector("#source-language");
 const targetLanguage = document.querySelector("#target-language");
 const status = document.querySelector("#status");
+const languageNote = document.querySelector("#language-note");
 const progress = document.querySelector("#progress");
 const player = document.querySelector("#player");
 const video = document.querySelector("#video");
 const fullscreen = document.querySelector("#fullscreen");
 const libraryStatus = document.querySelector("#library-status");
 const libraryList = document.querySelector("#library-list");
+const deleteDialog = document.querySelector("#delete-dialog");
+const deleteDescription = document.querySelector("#delete-description");
+let pendingDelete;
 const languageNames = new Intl.DisplayNames(["en"], { type: "language" });
 let languages;
-const languageName = code => languageNames.of(code === "jw" ? "jv" : code);
+function languageName(code) {
+  if (code === "bn") return "Bengali (Bangla)";
+  return languageNames.of(code === "jw" ? "jv" : code);
+}
 const track = video.addTextTrack("subtitles", "CaptionFloat");
 let selection;
 
@@ -76,22 +83,35 @@ choose.addEventListener("click", async () => {
   }
 });
 
+function updateLanguageNote() {
+  const experimental = sourceLanguage.value === "kn" && ["ko", "vi"].includes(targetLanguage.value);
+  languageNote.hidden = !experimental;
+  languageNote.textContent = experimental
+    ? "Experimental pair. Translation may miss or change details."
+    : "";
+}
+
 for (const picker of [sourceLanguage, targetLanguage]) {
   picker.addEventListener("change", () => {
     clearPlayer();
+    updateLanguageNote();
     if (selection) status.textContent = "Generate captions for the new language pair.";
   });
 }
 
-function showCaptions(captions) {
-  for (const { start, end, text } of captions) {
-    const plainText = text.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
+function showCaptions(captions, message = "Captions are ready. Press Play or seek anywhere in the video.") {
+  const originalCount = captions.filter(cue => cue.sourceFallback).length;
+  for (const { start, end, text, sourceFallback } of captions) {
+    const label = sourceFallback ? `[Original] ${text}` : text;
+    const plainText = label.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
     track.addCue(new VTTCue(start, end, plainText));
   }
   track.mode = "showing";
   video.src = convertFileSrc(selection[1]);
   player.hidden = false;
-  status.textContent = "Captions are ready. Press Play or seek anywhere in the video.";
+  status.textContent = originalCount
+    ? `${message} ${originalCount} of ${captions.length} captions show the original transcript because translation failed.`
+    : message;
 }
 
 cancel.addEventListener("click", async () => {
@@ -118,7 +138,7 @@ generate.addEventListener("click", async () => {
       if (state === "ready") {
         showCaptions(JSON.parse(message));
         if (saveWarning) {
-          status.textContent = `Captions are ready for playback. Could not save them: ${saveWarning}`;
+          status.textContent += ` Could not save them: ${saveWarning}`;
         }
         await refreshLibrary();
         break;
@@ -155,8 +175,8 @@ async function openSaved(entry, relink = entry.missing) {
     clearPlayer();
     selection = [result.name, result.path];
     [sourceLanguage.value, targetLanguage.value] = result.pair.split("-");
-    showCaptions(result.captions);
-    status.textContent = `Saved captions loaded for ${result.name}. Press Play to watch.`;
+    updateLanguageNote();
+    showCaptions(result.captions, `Saved captions loaded for ${result.name}. Press Play to watch.`);
     await refreshLibrary();
   } catch (error) {
     libraryStatus.textContent = String(error);
@@ -164,6 +184,21 @@ async function openSaved(entry, relink = entry.missing) {
     setBusy(false);
   }
 }
+
+deleteDialog.addEventListener("close", async () => {
+  const entry = pendingDelete;
+  pendingDelete = undefined;
+  if (!entry || deleteDialog.returnValue !== "delete") return;
+  setBusy(true);
+  try {
+    await invoke("delete_saved_video", { id: entry.id });
+    await refreshLibrary();
+  } catch (error) {
+    libraryStatus.textContent = `Could not delete saved captions. ${error}`;
+  } finally {
+    setBusy(false);
+  }
+});
 
 async function refreshLibrary() {
   try {
@@ -182,7 +217,21 @@ async function refreshLibrary() {
       action.disabled = choose.disabled;
       action.setAttribute("aria-label", `${action.textContent} ${entry.name}`);
       action.addEventListener("click", () => openSaved(entry));
-      row.append(details, action);
+      const remove = document.createElement("button");
+      remove.className = "delete-button";
+      remove.textContent = "Delete";
+      remove.disabled = choose.disabled;
+      remove.setAttribute("aria-label", `Delete saved captions for ${entry.name}`);
+      remove.addEventListener("click", () => {
+        pendingDelete = entry;
+        deleteDialog.returnValue = "";
+        deleteDescription.textContent = `Remove the saved captions for ${entry.name} from CaptionFloat? Your original video will stay on disk.`;
+        deleteDialog.showModal();
+      });
+      const actions = document.createElement("div");
+      actions.className = "library-actions";
+      actions.append(action, remove);
+      row.append(details, actions);
       libraryList.append(row);
     }
     libraryStatus.textContent = entries.length
@@ -206,6 +255,7 @@ async function initialize() {
       picker.replaceChildren(...options.map(([code, name]) => new Option(name, code)));
       picker.value = defaultCode;
     }
+    updateLanguageNote();
     await refreshLibrary();
   } catch (error) {
     languages = undefined;

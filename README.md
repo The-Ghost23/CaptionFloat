@@ -17,6 +17,7 @@ first packaged Mac beta is planned, with Windows 11 x64 to follow.
   the job ends normally or is canceled.
 - Play, seek, and view captions in fullscreen. Open processed videos from
   **Saved videos**, or use **Locate video** if the original file moved.
+  **Delete** removes the selected saved captions while keeping the original video.
 
 The app keeps the original video in place. The saved library contains subtitle
 text and a reference to the video. Model quality varies by language, speech,
@@ -70,9 +71,15 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 The initial setup downloads dependencies and models. Once installed, video
 processing runs locally and requires no API keys or network connection.
-Spanish to English uses Whisper Small's direct translation mode. Other
-translated pairs use Whisper Small and M2M100, with Silero speech detection
-to keep caption timings aligned around silence.
+Spanish and Bangla to English use Whisper's direct translation mode. Other
+translated pairs use Whisper Small and M2M100. Silero speech detection keeps
+caption timings aligned around silence.
+
+For Spanish → English and Bangla → English, place the optional 514 MiB
+[Whisper Medium model](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-medium-q5_0.bin)
+at `.local-demo/ggml-medium-q5_0.bin`. Its SHA-256 is
+`19fea4b380c3a618ec4723c3eef2eb785ffba0d0538cf43f8f235e7b3b34220f`.
+The app uses Small for direct translation if Medium is absent.
 
 ## Project layout
 

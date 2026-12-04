@@ -20,12 +20,78 @@ def run(args, **kwargs):
     return result.stdout
 
 
+def is_usable(text):
+    if not any(character.isalnum() for character in text):
+        return False
+    if any(token in text for token in ("⁇", "�", "<unk>")):
+        return False
+    if re.search(r"(?<!\S)(\S+(?:\s+\S+){0,3})(?:\s+\1){4,}(?!\S)", text):
+        return False
+    # Whisper can loop on a single syllable inside a word, with no spaces.
+    return not any(
+        any(character.isalpha() for character in match[1])
+        for match in re.finditer(r"([^\s]{1,12})\1{9,}", text)
+    )
+
+
+def format_cues(segments, texts, translated):
+    cues = []
+    for (timing, original), text in zip(segments, texts, strict=True):
+        readable = is_usable(text)
+        if not readable and not translated:
+            continue
+        cue = {
+            "start": timing["from"] / 1000,
+            "end": timing["to"] / 1000,
+            "text": text if readable else original,
+        }
+        if not readable:
+            cue["sourceFallback"] = True
+        cues.append(cue)
+    return cues
+
+
+def align_segments(transcript, regions):
+    # A cue may span a short pause. Longer gaps stay outside the display interval.
+    islands = []
+    for start, end in regions:
+        if islands and start - islands[-1][1] <= 1500:
+            islands[-1] = (islands[-1][0], max(islands[-1][1], end))
+        else:
+            islands.append((start, end))
+
+    segments = []
+    index = 0
+    for row in transcript:
+        text = " ".join(row["text"].split())
+        start, end = row["offsets"]["from"], row["offsets"]["to"]
+        if not is_usable(text) or end <= start:
+            continue
+        while index < len(islands) and islands[index][1] <= start:
+            index += 1
+        best = None
+        overlap = 0
+        for position in range(index, len(islands)):
+            speech_start, speech_end = islands[position]
+            if speech_start >= end:
+                break
+            clipped_start, clipped_end = max(start, speech_start), min(end, speech_end)
+            if clipped_end - clipped_start > overlap:
+                best = {"from": clipped_start, "to": clipped_end}
+                overlap = clipped_end - clipped_start
+        if best:
+            segments.append((best, text))
+    return segments
+
+
 def generate(extractor, video, pair, workspace=None, stage=lambda _: None):
     source, _, target = pair.partition("-")
     translation_source = LANGUAGES["speech_to_translation_source"].get(source)
     if not translation_source or target not in LANGUAGES["subtitle_targets"]:
         raise ValueError("Choose a supported spoken and subtitle language.")
-    direct = pair == "es-en"
+    direct = pair in {"es-en", "bn-en"}
+    medium = RUNTIME / "ggml-medium-q5_0.bin"
+    model = medium if direct and medium.is_file() else RUNTIME / "ggml-small-q5_1.bin"
     directory = nullcontext(workspace) if workspace else tempfile.TemporaryDirectory(
         prefix="captionfloat-video-"
     )
@@ -40,8 +106,11 @@ def generate(extractor, video, pair, workspace=None, stage=lambda _: None):
              str(audio), str(wav)])
         stage("Finding speech…")
         vad_model = RUNTIME / "ggml-silero-v6.2.0.bin"
+        vad_options = ["-vsd", "500"]
+        if source == "bn":
+            vad_options.extend(["-vt", "0.35", "-vspd", "120", "-vp", "150"])
         speech = run([
-            "/opt/homebrew/bin/whisper-vad-speech-segments", "-np", "-vsd", "500",
+            "/opt/homebrew/bin/whisper-vad-speech-segments", "-np", *vad_options,
             "-vm", str(vad_model), "-f", str(wav),
         ], stdout=subprocess.PIPE)
         regions = [(round(float(start) * 10), round(float(end) * 10))
@@ -50,43 +119,32 @@ def generate(extractor, video, pair, workspace=None, stage=lambda _: None):
             raise RuntimeError("No speech was found in the video.")
         stage("Translating speech…" if direct else "Transcribing speech…")
         run([
-            "/opt/homebrew/bin/whisper-cli", "--vad", "-vsd", "500", "-vm", str(vad_model),
-            "-m", str(RUNTIME / "ggml-small-q5_1.bin"),
+            "/opt/homebrew/bin/whisper-cli", "--vad", *vad_options, "-vm", str(vad_model),
+            "-m", str(model),
             "-l", source, "-t", "4", "-f", str(wav), "-oj", "-of", str(output),
             *(["-tr"] if direct else []),
+            *(["-ml", "80", "-sow"] if direct else []),
         ], stdout=subprocess.DEVNULL)
         transcript = json.loads(output.with_suffix(".json").read_text())["transcription"]
 
-    segments = []
-    region = 0
-    for row in transcript:
-        text = " ".join(row["text"].split())
-        start, end = row["offsets"]["from"], row["offsets"]["to"]
-        while region < len(regions) and regions[region][1] <= start:
-            region += 1
-        if region == len(regions):
-            break
-        speech_start, speech_end = regions[region]
-        # Whisper can hold a cue until the next detected speech starts.
-        # Cap it at the current speech region so captions clear during silence.
-        if text and speech_start - 250 <= start < min(end, speech_end):
-            segments.append(({"from": max(start, speech_start), "to": min(end, speech_end)}, text))
+    segments = align_segments(transcript, regions)
     if not segments:
-        raise RuntimeError("No speech was found in the video.")
+        raise RuntimeError(
+            "Speech was detected, but the model could not recognize it. "
+            "Check the spoken language and try a clip with clearer audio."
+        )
     texts = [text for _, text in segments]
-    if not direct and translation_source != target:
+    translated = not direct and translation_source != target
+    if translated:
         stage("Translating captions…")
         texts = run([
             sys.executable, str(ROOT / "scripts/translate.py"),
             "--model", str(RUNTIME / "model"), "--source", translation_source, "--target", target,
         ], input="\n".join(texts), stdout=subprocess.PIPE).splitlines()
     stage("Preparing captions for playback…")
-    cues = [
-        {"start": timing["from"] / 1000, "end": timing["to"] / 1000, "text": text}
-        for (timing, _), text in zip(segments, texts, strict=True) if text.strip()
-    ]
+    cues = format_cues(segments, texts, translated)
     if not cues:
-        raise RuntimeError("The models did not produce any captions.")
+        raise RuntimeError("The model could not produce readable captions for this video.")
     return cues
 
 

@@ -210,9 +210,47 @@ pub async fn open_saved_video(
     }))
 }
 
+fn delete_entry(directory: &Path, id: &str) -> Result<(), String> {
+    match fs::remove_file(entry_path(directory, id)?) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+#[tauri::command]
+pub fn delete_saved_video(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    delete_entry(&directory(&app)?, &id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn deleting_saved_captions_preserves_the_original_and_other_pairs() {
+        let sandbox = tempfile::tempdir().unwrap();
+        let directory = sandbox.path().join("library");
+        let original = sandbox.path().join("original.mp4");
+        fs::write(&original, "original video").unwrap();
+        let captions = r#"[{"start":1.0,"end":2.0,"text":"Caption"}]"#;
+        for pair in ["es-en", "en-ar"] {
+            save(&directory, original.clone(), pair.into(), captions).unwrap();
+        }
+        let id = list(&directory)
+            .unwrap()
+            .into_iter()
+            .find(|entry| entry.pair == "es-en")
+            .unwrap()
+            .id;
+        delete_entry(&directory, &id).unwrap();
+        delete_entry(&directory, &id).unwrap();
+        assert!(delete_entry(&directory, "../original.mp4").is_err());
+        assert_eq!(fs::read_to_string(original).unwrap(), "original video");
+        let remaining = list(&directory).unwrap();
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].pair, "en-ar");
+    }
 
     #[test]
     fn saved_captions_reopen_and_follow_only_the_original_file() {

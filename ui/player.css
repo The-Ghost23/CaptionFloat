@@ -32,3 +32,8 @@ body.player-fullscreen { margin: 0; }
 #library-list strong { overflow-wrap: anywhere; }
 #library-list small { display: block; margin-top: .2rem; color: #c5cfdf; }
 .controls select { max-width: 12rem; }
+.library-actions { display: flex; gap: .5rem; flex-wrap: wrap; justify-content: flex-end; }
+.delete-button { background: #3b2430; color: #ffdce6; }
+#delete-dialog { max-width: 26rem; border: 1px solid #35415a; border-radius: .8rem; padding: 1.25rem; }
+#delete-dialog::backdrop { background: #0008; }
+#delete-dialog h2 { margin-top: 0; }

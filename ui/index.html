@@ -24,6 +24,7 @@
     <button id="generate" disabled>Generate captions</button>
     <button id="cancel" hidden>Cancel</button>
   </div>
+  <p id="language-note" hidden></p>
   <p id="status" role="status">Choose a video to get started. MP4 with H.264 and AAC is recommended.</p>
   <progress id="progress" aria-label="Generating captions" hidden></progress>
   <div id="player" hidden>
@@ -35,6 +36,16 @@
     <p id="library-status" role="status">Loading saved videos…</p>
     <ul id="library-list"></ul>
   </section>
+  <dialog id="delete-dialog" aria-labelledby="delete-title">
+    <form method="dialog">
+      <h2 id="delete-title">Delete saved captions?</h2>
+      <p id="delete-description"></p>
+      <div class="library-actions">
+        <button value="cancel" autofocus>Cancel</button>
+        <button class="delete-button" value="delete">Delete captions</button>
+      </div>
+    </form>
+  </dialog>
 </main>
 </body>
 </html>

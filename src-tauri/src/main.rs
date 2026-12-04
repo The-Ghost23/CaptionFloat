@@ -26,6 +26,7 @@ fn main() {
                 video::set_player_fullscreen,
                 library::list_saved_videos,
                 library::open_saved_video,
+                library::delete_saved_video,
                 languages::supported_languages
             ])
     };
