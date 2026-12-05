@@ -18,3 +18,5 @@ __pycache__/
 # Locally generated speech fixtures and demo audio
 /fixtures/*.aiff
 /ui/demo/*.wav
+
+/dist/

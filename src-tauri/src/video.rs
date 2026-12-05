@@ -235,22 +235,46 @@ pub fn start_processing(
         .map_err(|error| error.to_string())?
         .clone()
         .ok_or("Choose a video first.")?;
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
-    let runtime = root.join(".local-demo");
-    let python = std::fs::read_to_string(runtime.join("python-path"))
-        .map_err(|_| "The local subtitle engine is missing.".to_string())?;
     let temp = tempfile::Builder::new()
         .prefix("captionfloat-video-")
         .tempdir()
         .map_err(|error| error.to_string())?;
-    let mut command = Command::new(python.trim());
+    let executable = std::env::current_exe().map_err(|error| error.to_string())?;
+    let macos_dir = executable
+        .parent()
+        .ok_or("Could not locate CaptionFloat.")?;
+    let resources = macos_dir.join("../Resources");
+    let worker = resources.join("worker/captionfloat-worker");
+    let (mut command, extractor) = if worker.is_file() {
+        let runtime = resources.join("models");
+        if !runtime.is_dir() {
+            return Err("The bundled models are missing. Reinstall CaptionFloat.".into());
+        }
+        let tools = resources.join("tools");
+        let mut command = Command::new(worker);
+        command
+            .env("CAPTIONFLOAT_MODELS", runtime)
+            .env("CAPTIONFLOAT_TOOLS", &tools);
+        (command, tools.join("captionfloat-extract"))
+    } else {
+        if macos_dir.ends_with("Contents/MacOS") {
+            return Err("The bundled subtitle engine is missing. Reinstall CaptionFloat.".into());
+        }
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        let runtime = root.join(".local-demo");
+        let python = std::fs::read_to_string(runtime.join("python-path"))
+            .map_err(|_| "The local subtitle engine is missing.".to_string())?;
+        let mut command = Command::new(python.trim());
+        command
+            .arg(root.join("scripts/video.py"))
+            .env("PYTHONPATH", runtime.join("site-packages"));
+        (command, PathBuf::from(env!("CAPTIONFLOAT_EXTRACTOR")))
+    };
     command
-        .arg(root.join("scripts/video.py"))
-        .arg(env!("CAPTIONFLOAT_EXTRACTOR"))
+        .arg(extractor)
         .arg(&path)
         .arg(&pair)
-        .arg(temp.path())
-        .env("PYTHONPATH", runtime.join("site-packages"));
+        .arg(temp.path());
     let save = SaveTarget {
         directory: crate::library::directory(&app)?,
         video: path,

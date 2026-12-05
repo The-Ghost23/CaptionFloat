@@ -1,4 +1,6 @@
 #[cfg(target_os = "macos")]
+mod download;
+#[cfg(target_os = "macos")]
 mod languages;
 #[cfg(target_os = "macos")]
 mod library;
@@ -20,6 +22,11 @@ fn main() {
             })
             .invoke_handler(tauri::generate_handler![
                 video::choose_video,
+                download::inspect_video_link,
+                download::download_video,
+                download::open_downloaded_video,
+                download::list_downloaded_videos,
+                download::delete_downloaded_video,
                 video::start_processing,
                 video::processing_status,
                 video::cancel_processing,

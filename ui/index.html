@@ -4,48 +4,248 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CaptionFloat</title>
+<link rel="icon" type="image/svg+xml" href="logo.svg">
 <link rel="stylesheet" href="player.css">
 <script src="player.js" defer></script>
 </head>
 <body>
-<main>
-  <header>
-    <h1>CaptionFloat</h1>
-    <p>Generate subtitles for a video and watch it here. Processing happens on your Mac.</p>
-  </header>
-  <div class="controls">
-    <button id="choose">Choose video</button>
-    <label>Spoken language
-      <select id="source-language" disabled></select>
-    </label>
-    <label>Subtitle language
-      <select id="target-language" disabled></select>
-    </label>
-    <button id="generate" disabled>Generate captions</button>
-    <button id="cancel" hidden>Cancel</button>
-  </div>
-  <p id="language-note" hidden></p>
-  <p id="status" role="status">Choose a video to get started. MP4 with H.264 and AAC is recommended.</p>
-  <progress id="progress" aria-label="Generating captions" hidden></progress>
-  <div id="player" hidden>
-    <video id="video" controls playsinline preload="metadata"></video>
-    <div class="player-actions"><button id="fullscreen" aria-pressed="false">Full screen</button></div>
-  </div>
-  <section id="library" aria-labelledby="library-title">
-    <h2 id="library-title">Saved videos</h2>
-    <p id="library-status" role="status">Loading saved videos…</p>
-    <ul id="library-list"></ul>
-  </section>
-  <dialog id="delete-dialog" aria-labelledby="delete-title">
-    <form method="dialog">
-      <h2 id="delete-title">Delete saved captions?</h2>
-      <p id="delete-description"></p>
-      <div class="library-actions">
-        <button value="cancel" autofocus>Cancel</button>
-        <button class="delete-button" value="delete">Delete captions</button>
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="brand">
+      <img src="logo.svg" alt="" width="38" height="38">
+      <div>
+        <strong class="brand-name">CaptionFloat</strong>
+        <span class="brand-subtitle">Desktop Studio</span>
       </div>
-    </form>
-  </dialog>
-</main>
+    </div>
+
+    <nav class="sidebar-nav" aria-label="Primary">
+      <button type="button" class="nav-item is-active" data-view="studio" aria-current="page">
+        <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7">
+          <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/>
+          <path d="M8.5 7.5L13 10l-4.5 2.5V7.5z" fill="currentColor" stroke="none"/>
+        </svg>
+        <span>Studio &amp; Library</span>
+      </button>
+      <button type="button" class="nav-item" data-view="downloads">
+        <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7">
+          <path d="M10 3v10m-4-4 4 4 4-4M4 15v2h12v-2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>Downloads</span>
+      </button>
+      <button type="button" class="nav-item" data-view="activity">
+        <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7">
+          <path d="M5 3.5h10M5 16.5h10M6.5 3.5c0 3 3.5 4.2 3.5 6.5s-3.5 3.5-3.5 6.5M13.5 3.5c0 3-3.5 4.2-3.5 6.5s3.5 3.5 3.5 6.5" stroke-linecap="round"/>
+        </svg>
+        <span>Processing</span>
+        <span id="nav-queue-badge" class="nav-badge" hidden>1</span>
+      </button>
+      <button type="button" class="nav-item" data-view="styles">
+        <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7">
+          <path d="M3.5 5.5h7M7 5.5v9M11.5 9.5h5M14 9.5v5" stroke-linecap="round"/>
+        </svg>
+        <span>Subtitle Styles</span>
+      </button>
+    </nav>
+
+  </aside>
+
+  <main class="workspace">
+    <section id="view-studio" class="view-panel">
+      <header class="page-header">
+        <h1>Translation Studio</h1>
+        <p>Choose a local video, pick your spoken and subtitle languages, and watch it with saved offline captions.</p>
+      </header>
+
+      <section class="studio-card" aria-label="Video caption setup">
+        <div class="dropzone" id="dropzone">
+          <div class="dropzone-main">
+            <div class="dropzone-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <rect x="3" y="5" width="18" height="14" rx="3"/>
+                <path d="M12 15V9m0 0l-2.5 2.5M12 9l2.5 2.5" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </div>
+            <div class="dropzone-copy">
+              <strong id="selected-file-label">Choose a video file to caption</strong>
+              <span id="selected-file-hint">Supports local videos on your Mac. H.264 video with AAC audio in an MP4 is recommended.</span>
+            </div>
+          </div>
+          <button id="choose" type="button" class="secondary-button">
+            <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7">
+              <path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h3.2l1.6 1.8h6.2A1.5 1.5 0 0 1 17 8.3v6.2a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 14.5v-8z"/>
+            </svg>
+            <span>Browse File</span>
+          </button>
+        </div>
+
+        <div class="field studio-download-field">
+          <label for="studio-download">Or choose a downloaded video</label>
+          <select id="studio-download" disabled><option value="">No downloaded videos</option></select>
+        </div>
+
+        <div class="language-grid">
+          <div class="field">
+            <label for="source-language">Spoken language</label>
+            <select id="source-language" disabled></select>
+          </div>
+          <button id="swap-languages" type="button" class="icon-button swap-button" aria-label="Swap spoken and subtitle languages" title="Swap languages" disabled>
+            <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7">
+              <path d="M4.5 7h11m0 0l-2.8-2.8M15.5 7l-2.8 2.8M15.5 13h-11m0 0l2.8-2.8M4.5 13l2.8 2.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+          <div class="field">
+            <label for="target-language">Translate to</label>
+            <select id="target-language" disabled></select>
+          </div>
+        </div>
+
+        <div class="studio-footer">
+          <span id="language-note" class="warning-pill" hidden></span>
+          <div class="studio-buttons">
+            <button id="cancel" type="button" class="danger-button" hidden>Cancel</button>
+            <button id="generate" type="button" class="primary-button" disabled>
+              <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7">
+                <path d="M10 3l1.4 3.6L15 8l-3.6 1.4L10 13l-1.4-3.6L5 8l3.6-1.4L10 3z" stroke-linejoin="round"/>
+                <path d="M15.5 13l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7.7-1.8z" fill="currentColor" stroke="none"/>
+              </svg>
+              <span>Generate Subtitles</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="status-strip">
+          <p id="status" role="status">Choose a video to get started. MP4 with H.264 and AAC is recommended.</p>
+          <progress id="progress" aria-label="Generating captions" hidden></progress>
+        </div>
+      </section>
+
+      <section id="player" class="player-card" aria-labelledby="player-title" hidden>
+        <div class="player-header">
+          <div class="player-heading">
+            <h2 id="player-title">Video Player</h2>
+            <span id="player-pair" class="pair-chip"></span>
+          </div>
+          <div class="player-actions">
+            <button id="fullscreen" type="button" class="secondary-button" aria-pressed="false">Full screen</button>
+          </div>
+        </div>
+        <div class="video-stage">
+          <video id="video" tabindex="0" controls playsinline preload="metadata"></video>
+        </div>
+      </section>
+
+      <section id="library" class="library-section" aria-labelledby="library-title">
+        <div class="library-header">
+          <h2 id="library-title">Saved Videos</h2>
+          <div class="filter-pills" role="group" aria-label="Filter saved videos">
+            <button type="button" class="filter-pill is-active" data-filter="all" aria-pressed="true">All (0)</button>
+            <button type="button" class="filter-pill" data-filter="ready" aria-pressed="false">Ready (0)</button>
+            <button type="button" class="filter-pill" data-filter="missing" aria-pressed="false">Missing (0)</button>
+          </div>
+        </div>
+        <p id="library-status" role="status">Loading saved videos…</p>
+        <ul id="library-list" class="library-grid"></ul>
+      </section>
+    </section>
+
+    <section id="view-downloads" class="view-panel" hidden>
+      <header class="page-header">
+        <h1>Downloads</h1>
+        <p>Save a video from a public link and open it in Translation Studio.</p>
+      </header>
+      <form id="download-form" class="studio-card download-card">
+        <label for="download-link">Video link</label>
+        <input id="download-link" type="url" required placeholder="https://…" spellcheck="false">
+        <p>Use a YouTube, Instagram, or direct MP4 link for a video you have permission to download. Availability depends on the source.</p>
+        <button id="check-link" type="submit" class="primary-button">Check available qualities</button>
+        <div id="download-options" hidden>
+          <label for="download-quality">Download quality</label>
+          <select id="download-quality"></select>
+          <button id="download-button" type="button" class="primary-button">Download video</button>
+        </div>
+        <progress id="download-progress" aria-label="Downloading video" hidden></progress>
+        <p id="download-status" role="status">Videos are saved in Downloads → CaptionFloat.</p>
+      </form>
+      <section class="library-section" aria-labelledby="download-library-heading">
+        <h2 id="download-library-heading">Downloaded videos</h2>
+        <p id="download-library-status" role="status"></p>
+        <ul id="download-library-list" class="library-grid"></ul>
+      </section>
+    </section>
+    <section id="view-activity" class="view-panel" hidden>
+      <header class="page-header">
+        <h1>Processing Activity</h1>
+        <p>Track offline audio extraction, voice activity detection, transcription, and translation on your Mac.</p>
+      </header>
+      <section class="studio-card activity-card">
+        <div class="activity-row">
+          <div>
+            <span class="route-label">Current Status</span>
+            <h2 id="activity-heading">Idle</h2>
+          </div>
+          <span id="activity-badge" class="status-chip is-ready">Ready</span>
+        </div>
+        <p id="activity-detail" class="activity-detail">Start generating subtitles from Studio &amp; Library to follow progress here.</p>
+        <progress id="activity-progress" aria-label="Processing progress" hidden></progress>
+        <div class="activity-actions">
+          <button id="activity-cancel" type="button" class="danger-button" hidden>Cancel Processing</button>
+          <button id="activity-back" type="button" class="secondary-button">Return to Studio</button>
+        </div>
+      </section>
+    </section>
+
+    <section id="view-styles" class="view-panel" hidden>
+      <header class="page-header">
+        <h1>Subtitle Styles</h1>
+        <p>Customize how WebVTT captions appear in the built-in video player.</p>
+      </header>
+      <section class="studio-card styles-card">
+        <div class="styles-controls">
+          <div class="field">
+            <span class="field-label" id="cue-size-label">Caption text size</span>
+            <div class="segmented" role="group" aria-labelledby="cue-size-label">
+              <button type="button" class="segment-button" data-cue-size="sm" aria-pressed="false">Small</button>
+              <button type="button" class="segment-button is-active" data-cue-size="md" aria-pressed="true">Medium</button>
+              <button type="button" class="segment-button" data-cue-size="lg" aria-pressed="false">Large</button>
+            </div>
+          </div>
+          <div class="field">
+            <span class="field-label" id="cue-bg-label">Caption backdrop</span>
+            <div class="segmented" role="group" aria-labelledby="cue-bg-label">
+              <button type="button" class="segment-button is-active" data-cue-bg="dark" aria-pressed="true">Dark</button>
+              <button type="button" class="segment-button" data-cue-bg="translucent" aria-pressed="false">Translucent</button>
+              <button type="button" class="segment-button" data-cue-bg="clear" aria-pressed="false">Outline only</button>
+            </div>
+          </div>
+        </div>
+        <div class="cue-preview-stage" aria-label="Subtitle appearance preview">
+          <span id="cue-preview-sample" class="cue-preview-text size-md bg-dark">The train leaves at quarter past nine.</span>
+        </div>
+      </section>
+    </section>
+  </main>
+</div>
+
+<dialog id="delete-dialog" aria-labelledby="delete-title">
+  <form method="dialog">
+    <h1 id="delete-title">Delete saved captions?</h1>
+    <p id="delete-description"></p>
+    <div class="dialog-actions">
+      <button type="submit" class="secondary-button" value="cancel" autofocus>Cancel</button>
+      <button type="submit" class="danger-button" value="delete">Delete captions</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="delete-download-dialog" aria-labelledby="delete-download-title">
+  <form method="dialog">
+    <h1 id="delete-download-title">Delete downloaded video?</h1>
+    <p id="delete-download-description"></p>
+    <div class="dialog-actions">
+      <button type="submit" class="secondary-button" value="cancel" autofocus>Cancel</button>
+      <button type="submit" class="danger-button" value="delete">Delete video</button>
+    </div>
+  </form>
+</dialog>
 </body>
 </html>

@@ -24,6 +24,19 @@ text and a reference to the video. Model quality varies by language, speech,
 and audio quality. Live capture is an earlier experiment deferred from the
 first release.
 
+## Downloading and playback shortcuts
+
+Open **Downloads**, paste a public link for a video you have permission to
+download, choose **Check available qualities**, then select a quality and download. The menu shows an exact or estimated size when the source provides enough information. CaptionFloat saves compatible MP4s
+in `~/Downloads/CaptionFloat`. The **Downloaded videos** list lets you use a
+download in Studio or delete the file after confirmation. Studio also has a
+picker for those files. Higher resolutions may arrive as separate audio and
+video streams, which CaptionFloat merges locally using FFmpeg. Resolution
+options depend on the source and the 1 GB final file limit.
+
+With the player open, press **Left** or **Right** to seek five seconds.
+Double-click the video to enter or exit fullscreen. **Escape** exits fullscreen.
+
 ## Run from source
 
 This setup targets an Apple Silicon Mac with macOS 15 or later. Install the
@@ -62,6 +75,10 @@ CHECKSUMS
 )
 ```
 
+For the Downloads panel in a development build, install Node.js and run
+`bash scripts/setup-downloader.sh`. The packaged app includes the downloader
+and its JavaScript runtime.
+
 After setup:
 
 ```sh
@@ -75,12 +92,6 @@ Spanish and Bangla to English use Whisper's direct translation mode. Other
 translated pairs use Whisper Small and M2M100. Silero speech detection keeps
 caption timings aligned around silence.
 
-For Spanish → English and Bangla → English, place the optional 514 MiB
-[Whisper Medium model](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-medium-q5_0.bin)
-at `.local-demo/ggml-medium-q5_0.bin`. Its SHA-256 is
-`19fea4b380c3a618ec4723c3eef2eb785ffba0d0538cf43f8f235e7b3b34220f`.
-The app uses Small for direct translation if Medium is absent.
-
 ## Project layout
 
 | Path | Contents |
@@ -93,3 +104,58 @@ The app uses Small for direct translation if Medium is absent.
 
 Model files, generated speech audio, and build artifacts stay outside Git.
 Use your own video or generate local test audio from the fixture scripts.
+
+## Build the Mac disk image
+
+On an Apple Silicon Mac with Command Line Tools, Cargo, CMake, Node.js, and uv, run:
+
+```sh
+bash scripts/package-macos.sh
+```
+
+The script builds the `-macos-arm64.dmg` and its SHA-256 file in `dist/`.
+First set up the models documented above. Packaging verifies their checksums
+and puts Whisper Small, M2M100, and Silero inside `CaptionFloat.app`. The app also includes
+its audio extractor and inference runtime. Testers don't need a separate
+installation of Homebrew, Python, or Whisper, and can generate captions
+offline on first launch. This local build uses ad-hoc signing and is not
+notarized.
+
+To uninstall, move `CaptionFloat.app` to the Trash and empty it to reclaim the
+space used by the bundled models. Saved captions remain in Application
+Support. If you used an older build that downloaded models, its separate cache
+may still be at `~/Library/Application Support/app.captionfloat.desktop/models`.
+Removing that cache keeps saved captions and original videos.
+
+### Mac beta verification
+
+CaptionFloat has one offline Mac edition. The rebuilt Apple Silicon disk image was copied
+into a fresh test folder on a Mac running macOS 26.5.1. The bundled engine
+generated Spanish → English, Bangla → English, and English → Arabic captions
+with network and Homebrew access blocked. The saved-library tests verified
+reopening, relinking, and deletion separately. Moving the copied app also
+moved its bundled models.
+
+Installation and Gatekeeper behavior on a second Mac remain unverified.
+
+### Publish a GitHub prerelease
+
+1. Commit the source changes, then run `git push origin main`.
+2. From that same commit, run `bash scripts/package-macos.sh`. Verify the
+   installer with `(cd dist && shasum -a 256 -c CaptionFloat-0.1.0-macos-arm64.dmg.sha256)`.
+   Install from the image and test offline caption generation and playback.
+3. Before distributing the installer publicly, complete the third-party
+   notices and verify redistribution terms for the bundled models and tools.
+   Confirm the license for the exact bundled FFmpeg build and include the
+   applicable license notices and corresponding source.
+   See [FFmpeg's licensing guidance](https://ffmpeg.org/legal.html).
+   For standard Gatekeeper installation, sign with Developer ID and notarize
+   the installer. See [Apple's notarization guide](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).
+4. On GitHub, open **Releases → Draft a new release**. Create a tag such as
+   `v0.1.0-beta.1` targeting the commit you built. Title it **CaptionFloat
+   0.1.0 Beta** and select **This is a pre-release**. In the notes, list the
+   changes and specify Apple Silicon and macOS 15 or newer.
+5. Attach `dist/CaptionFloat-0.1.0-macos-arm64.dmg` and its `.sha256` file.
+   If you sign or notarize the installer after building, regenerate the checksum
+   from the final DMG. Review the draft and choose **Publish release** when ready.
+   See [GitHub's release guide](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository).

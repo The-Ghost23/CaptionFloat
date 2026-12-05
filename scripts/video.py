@@ -1,5 +1,6 @@
 """Process a complete local video into timed captions for the desktop player."""
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -7,8 +8,11 @@ import sys
 from contextlib import nullcontext
 import tempfile
 
-ROOT = Path(__file__).resolve().parents[1]
-RUNTIME = ROOT / ".local-demo"
+from translate import translate_lines
+
+ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
+RUNTIME = Path(os.environ.get("CAPTIONFLOAT_MODELS", ROOT / ".local-demo"))
+TOOLS = Path(os.environ.get("CAPTIONFLOAT_TOOLS", "/opt/homebrew/bin"))
 LANGUAGES = json.loads((ROOT / "ui/languages.json").read_text(encoding="utf-8"))
 
 
@@ -90,8 +94,8 @@ def generate(extractor, video, pair, workspace=None, stage=lambda _: None):
     if not translation_source or target not in LANGUAGES["subtitle_targets"]:
         raise ValueError("Choose a supported spoken and subtitle language.")
     direct = pair in {"es-en", "bn-en"}
-    medium = RUNTIME / "ggml-medium-q5_0.bin"
-    model = medium if direct and medium.is_file() else RUNTIME / "ggml-small-q5_1.bin"
+    model = RUNTIME / "ggml-small-q5_1.bin"
+    translated = not direct and translation_source != target
     directory = nullcontext(workspace) if workspace else tempfile.TemporaryDirectory(
         prefix="captionfloat-video-"
     )
@@ -110,7 +114,7 @@ def generate(extractor, video, pair, workspace=None, stage=lambda _: None):
         if source == "bn":
             vad_options.extend(["-vt", "0.35", "-vspd", "120", "-vp", "150"])
         speech = run([
-            "/opt/homebrew/bin/whisper-vad-speech-segments", "-np", *vad_options,
+            str(TOOLS / "whisper-vad-speech-segments"), "-np", *vad_options,
             "-vm", str(vad_model), "-f", str(wav),
         ], stdout=subprocess.PIPE)
         regions = [(round(float(start) * 10), round(float(end) * 10))
@@ -119,7 +123,7 @@ def generate(extractor, video, pair, workspace=None, stage=lambda _: None):
             raise RuntimeError("No speech was found in the video.")
         stage("Translating speech…" if direct else "Transcribing speech…")
         run([
-            "/opt/homebrew/bin/whisper-cli", "--vad", *vad_options, "-vm", str(vad_model),
+            str(TOOLS / "whisper-cli"), "--vad", *vad_options, "-vm", str(vad_model),
             "-m", str(model),
             "-l", source, "-t", "4", "-f", str(wav), "-oj", "-of", str(output),
             *(["-tr"] if direct else []),
@@ -134,13 +138,9 @@ def generate(extractor, video, pair, workspace=None, stage=lambda _: None):
             "Check the spoken language and try a clip with clearer audio."
         )
     texts = [text for _, text in segments]
-    translated = not direct and translation_source != target
     if translated:
         stage("Translating captions…")
-        texts = run([
-            sys.executable, str(ROOT / "scripts/translate.py"),
-            "--model", str(RUNTIME / "model"), "--source", translation_source, "--target", target,
-        ], input="\n".join(texts), stdout=subprocess.PIPE).splitlines()
+        texts = translate_lines(RUNTIME / "model", translation_source, target, texts)
     stage("Preparing captions for playback…")
     cues = format_cues(segments, texts, translated)
     if not cues:
