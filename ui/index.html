@@ -127,6 +127,7 @@
             <span id="player-pair" class="pair-chip"></span>
           </div>
           <div class="player-actions">
+            <button id="clear-video" type="button" class="secondary-button">Clear Video</button>
             <button id="fullscreen" type="button" class="secondary-button" aria-pressed="false">Full screen</button>
           </div>
         </div>
@@ -163,6 +164,7 @@
           <label for="download-quality">Download quality</label>
           <select id="download-quality"></select>
           <button id="download-button" type="button" class="primary-button">Download video</button>
+          <button id="cancel-download" type="button" class="danger-button" hidden>Cancel Download</button>
         </div>
         <progress id="download-progress" aria-label="Downloading video" hidden></progress>
         <p id="download-status" role="status">Videos are saved in Downloads → CaptionFloat.</p>
@@ -184,7 +186,7 @@
             <span class="route-label">Current Status</span>
             <h2 id="activity-heading">Idle</h2>
           </div>
-          <span id="activity-badge" class="status-chip is-ready">Ready</span>
+          <span id="activity-badge" class="status-chip is-missing" hidden></span>
         </div>
         <p id="activity-detail" class="activity-detail">Start generating subtitles from Studio &amp; Library to follow progress here.</p>
         <progress id="activity-progress" aria-label="Processing progress" hidden></progress>

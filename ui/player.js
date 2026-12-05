@@ -16,6 +16,7 @@ const player = document.querySelector("#player");
 const playerTitle = document.querySelector("#player-title");
 const playerPair = document.querySelector("#player-pair");
 const video = document.querySelector("#video");
+const clearVideo = document.querySelector("#clear-video");
 const fullscreen = document.querySelector("#fullscreen");
 
 const libraryStatus = document.querySelector("#library-status");
@@ -172,6 +173,17 @@ function clearPlayer() {
   player.hidden = true;
 }
 
+clearVideo.addEventListener("click", () => {
+  if (studioBusy || changingFullscreen || player.hidden) return;
+  clearPlayer();
+  selection = undefined;
+  studioDownload.value = "";
+  updateSelectionSummary();
+  setBusy(false);
+  status.textContent = "Video cleared. Choose a video to get started.";
+  choose.focus();
+});
+
 function findSwappedPair() {
   if (!languages) return null;
   const src = sourceLanguage.value;
@@ -200,6 +212,7 @@ const checkLink = document.querySelector("#check-link");
 const downloadOptions = document.querySelector("#download-options");
 const downloadQuality = document.querySelector("#download-quality");
 const downloadButton = document.querySelector("#download-button");
+const cancelDownload = document.querySelector("#cancel-download");
 const downloadProgress = document.querySelector("#download-progress");
 const downloadStatus = document.querySelector("#download-status");
 const studioDownload = document.querySelector("#studio-download");
@@ -249,12 +262,27 @@ downloadForm.addEventListener("submit", async event => {
   }
 });
 
+cancelDownload.addEventListener("click", async () => {
+  cancelDownload.disabled = true;
+  downloadStatus.textContent = "Canceling download…";
+  try {
+    await invoke("cancel_download");
+  } catch (error) {
+    if (cancelDownload.hidden) return;
+    downloadStatus.textContent = String(error);
+    cancelDownload.disabled = false;
+  }
+});
+
 downloadButton.addEventListener("click", async () => {
+  cancelDownload.disabled = false;
   setDownloadBusy(true);
   downloadStatus.textContent = "Starting the download… You can keep using Studio.";
   try {
     const progress = new Channel();
     progress.onmessage = value => {
+      cancelDownload.hidden = false;
+      if (cancelDownload.disabled) return;
       const percent = Number.parseFloat(value);
       if (Number.isFinite(percent)) {
         downloadProgress.max = 100;
@@ -267,11 +295,13 @@ downloadButton.addEventListener("click", async () => {
     const downloaded = await invoke("download_video", {
       link: downloadLink.value.trim(), format: downloadQuality.value, progress,
     });
+    cancelDownload.hidden = true;
     downloadStatus.textContent = `Saved ${downloaded[0]} in Downloads → CaptionFloat.`;
     await refreshDownloads();
   } catch (error) {
     downloadStatus.textContent = String(error);
   } finally {
+    cancelDownload.hidden = true;
     setDownloadBusy(false);
   }
 });
@@ -375,7 +405,7 @@ function setBusy(busy) {
   studioBusy = busy;
   studioDownload.disabled = busy || !downloadedVideos.length;
   for (const button of downloadsList.querySelectorAll("button")) button.disabled = busy;
-  choose.disabled = busy;
+  choose.disabled = clearVideo.disabled = busy;
   sourceLanguage.disabled = targetLanguage.disabled = busy || !languages;
   swapLanguages.disabled = busy || !findSwappedPair();
   generate.disabled = busy || !selection || !languages;
@@ -390,8 +420,8 @@ function setActivityState(state, heading, detail) {
   activityProgress.hidden = !running;
   activityCancel.hidden = !running;
   activityCancel.disabled = state === "saving" || state === "canceling";
-  activityBadge.className = `status-chip ${running || state === "failed" ? "is-missing" : "is-ready"}`;
-  activityBadge.textContent = running ? "Running" : state === "failed" ? "Attention" : "Ready";
+  activityBadge.hidden = !running && state !== "failed";
+  activityBadge.textContent = running ? "Running" : state === "failed" ? "Attention" : "";
 }
 
 async function pickNewVideo() {

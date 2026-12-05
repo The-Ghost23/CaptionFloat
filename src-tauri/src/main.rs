@@ -15,15 +15,18 @@ fn main() {
         builder
             .manage(video::SelectedVideo::default())
             .manage(video::ProcessingVideo::default())
+            .manage(download::ActiveDownload::default())
             .on_window_event(|window, event| {
                 if matches!(event, tauri::WindowEvent::Destroyed) {
                     window.state::<video::ProcessingVideo>().stop_on_close();
+                    let _ = window.state::<download::ActiveDownload>().cancel();
                 }
             })
             .invoke_handler(tauri::generate_handler![
                 video::choose_video,
                 download::inspect_video_link,
                 download::download_video,
+                download::cancel_download,
                 download::open_downloaded_video,
                 download::list_downloaded_videos,
                 download::delete_downloaded_video,

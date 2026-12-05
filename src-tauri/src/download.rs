@@ -2,8 +2,11 @@ use std::{
     collections::BTreeMap,
     fs,
     io::{BufRead, BufReader},
+    os::unix::process::CommandExt,
     path::{Path, PathBuf},
     process::{Command, Stdio},
+    sync::Mutex,
+    time::Duration,
 };
 use tauri::{Manager, Url};
 
@@ -242,11 +245,42 @@ fn format_selector(format: &str, can_merge: bool) -> Result<String, String> {
     Err("Choose a listed video quality.".into())
 }
 
+#[derive(Default)]
+pub struct ActiveDownload(Mutex<Option<DownloadJob>>);
+
+struct DownloadJob {
+    pid: libc::pid_t,
+    canceled: bool,
+}
+
+impl ActiveDownload {
+    pub fn cancel(&self) -> Result<(), String> {
+        let mut active = self.0.lock().map_err(|error| error.to_string())?;
+        if let Some(job) = active.as_mut().filter(|job| !job.canceled) {
+            // Terminate the downloader and any helpers, such as FFmpeg.
+            if unsafe { libc::kill(-job.pid, libc::SIGKILL) } != 0 {
+                let error = std::io::Error::last_os_error();
+                if error.raw_os_error() != Some(libc::ESRCH) {
+                    return Err(format!("Could not cancel the download: {error}"));
+                }
+            }
+            job.canceled = true;
+        }
+        Ok(())
+    }
+}
+
+#[tauri::command]
+pub fn cancel_download(active: tauri::State<'_, ActiveDownload>) -> Result<(), String> {
+    active.cancel()
+}
+
 fn download(
     tools: &Path,
     downloads: &Path,
     url: Url,
     format: &str,
+    active: &ActiveDownload,
     progress: impl Fn(String),
 ) -> Result<PathBuf, String> {
     let ffmpeg = tools.join("ffmpeg");
@@ -265,7 +299,12 @@ fn download(
             .arg(&ffmpeg)
             .args(["--merge-output-format", "mp4"]);
     }
+    let mut slot = active.0.lock().map_err(|error| error.to_string())?;
+    if slot.is_some() {
+        return Err("A download is already running.".into());
+    }
     let mut child = command
+        .process_group(0)
         .args([
             "--newline",
             "--progress",
@@ -284,6 +323,12 @@ fn download(
         .stderr(error_log)
         .spawn()
         .map_err(|error| format!("Could not start the downloader: {error}"))?;
+    *slot = Some(DownloadJob {
+        pid: child.id() as libc::pid_t,
+        canceled: false,
+    });
+    drop(slot);
+    progress(String::new());
     if let Some(stdout) = child.stdout.take() {
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
             if let Some(value) = line.strip_prefix("CF ") {
@@ -300,7 +345,26 @@ fn download(
             }
         }
     }
-    if !child.wait().map_err(|error| error.to_string())?.success() {
+    let (result, mut slot) = loop {
+        let slot = active.0.lock().map_err(|error| error.to_string())?;
+        match child.try_wait() {
+            Ok(None) => {
+                drop(slot);
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            Ok(Some(status)) => break (Ok(status), slot),
+            Err(error) => break (Err(error), slot),
+        }
+    };
+    let canceled = slot.take().is_some_and(|job| job.canceled);
+    let status = result.map_err(|error| error.to_string())?;
+    if canceled {
+        workspace.close().map_err(|error| {
+            format!("Download canceled, but temporary files could not be removed: {error}")
+        })?;
+        return Err("Download canceled.".into());
+    }
+    if !status.success() {
         return Err(format!(
             "Download failed. {}",
             error_detail(&fs::read(stderr).unwrap_or_default())
@@ -350,7 +414,8 @@ pub async fn download_video(
     let tools = tools_dir()?;
     let folder = download_folder(&app)?;
     let path = tauri::async_runtime::spawn_blocking(move || {
-        download(&tools, &folder, url, &format, |value| {
+        let active = app.state::<ActiveDownload>();
+        download(&tools, &folder, url, &format, &active, |value| {
             let _ = progress.send(value);
         })
     })
@@ -495,6 +560,55 @@ mod tests {
     }
 
     #[test]
+    fn cancel_removes_partial_download_and_allows_retry() {
+        use std::{os::unix::fs::PermissionsExt, sync::mpsc, thread};
+
+        let tools = tempfile::tempdir().unwrap();
+        let downloads = tempfile::tempdir().unwrap();
+        let binary = tools.path().join("yt-dlp");
+        fs::write(
+            &binary,
+            "#!/bin/sh\ntouch unfinished.mp4.part\necho 'CF 18 1%'\nsleep 30 &\nwait\n",
+        )
+        .unwrap();
+        fs::set_permissions(&binary, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::write(downloads.path().join("existing.mp4"), b"existing").unwrap();
+        let url = parse_link("https://example.com/video").unwrap();
+        let active = ActiveDownload::default();
+
+        thread::scope(|scope| {
+            let (send, receive) = mpsc::channel();
+            let job = scope.spawn(|| {
+                download(
+                    tools.path(),
+                    downloads.path(),
+                    url.clone(),
+                    "18",
+                    &active,
+                    move |value| {
+                        if value == "1%" {
+                            let _ = send.send(());
+                        }
+                    },
+                )
+            });
+            let started = receive.recv_timeout(Duration::from_secs(3));
+            active.cancel().unwrap();
+            started.unwrap();
+            assert_eq!(job.join().unwrap().unwrap_err(), "Download canceled.");
+        });
+
+        assert_eq!(fs::read_dir(downloads.path()).unwrap().count(), 1);
+        assert_eq!(
+            fs::read(downloads.path().join("existing.mp4")).unwrap(),
+            b"existing"
+        );
+        fs::write(&binary, "#!/bin/sh\ntouch retry.mp4\n").unwrap();
+        let saved = download(tools.path(), downloads.path(), url, "18", &active, |_| {}).unwrap();
+        assert_eq!(saved, downloads.path().join("retry.mp4"));
+    }
+
+    #[test]
     #[ignore = "requires the local downloader and the public internet"]
     fn downloads_public_mp4() {
         let tools = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.local-demo/tools");
@@ -521,7 +635,15 @@ mod tests {
             "Selected {} ({}), bytes: {:?}",
             quality.label, quality.id, quality.bytes
         );
-        let path = download(&tools, directory.path(), url, &quality.id, |_| {}).unwrap();
+        let path = download(
+            &tools,
+            directory.path(),
+            url,
+            &quality.id,
+            &ActiveDownload::default(),
+            |_| {},
+        )
+        .unwrap();
         assert!(fs::metadata(path).unwrap().len() > 1000);
     }
 }
