@@ -113,7 +113,9 @@ On an Apple Silicon Mac with Command Line Tools, Cargo, CMake, Node.js, and uv, 
 bash scripts/package-macos.sh
 ```
 
-The script builds the `-macos-arm64.dmg` and its SHA-256 file in `dist/`.
+The script builds the `-macos-arm64.dmg`, its SHA-256 file, and the matching
+FFmpeg source ZIP in `dist/ffmpeg-release/`. It compiles a pinned FFmpeg 8.1.4
+build from verified source and bundles its GPL notices in the app.
 First set up the models documented above. Packaging verifies their checksums
 and puts Whisper Small, M2M100, and Silero inside `CaptionFloat.app`. The app also includes
 its audio extractor and inference runtime. Testers don't need a separate
@@ -142,12 +144,11 @@ Installation and Gatekeeper behavior on a second Mac remain unverified.
 
 1. Commit the source changes, then run `git push origin main`.
 2. From that same commit, run `bash scripts/package-macos.sh`. Verify the
-   installer with `(cd dist && shasum -a 256 -c CaptionFloat-0.1.0-macos-arm64.dmg.sha256)`.
+   installer with `(cd dist/ffmpeg-release && shasum -a 256 -c CaptionFloat-0.1.0-macos-arm64.dmg.sha256)`.
    Install from the image and test offline caption generation and playback.
 3. Before distributing the installer publicly, complete the third-party
    notices and verify redistribution terms for the bundled models and tools.
-   Confirm the license for the exact bundled FFmpeg build and include the
-   applicable license notices and corresponding source.
+   The packaging script supplies the FFmpeg notices and corresponding source.
    See [FFmpeg's licensing guidance](https://ffmpeg.org/legal.html).
    For standard Gatekeeper installation, sign with Developer ID and notarize
    the installer. See [Apple's notarization guide](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).
@@ -155,7 +156,8 @@ Installation and Gatekeeper behavior on a second Mac remain unverified.
    `v0.1.0-beta.1` targeting the commit you built. Title it **CaptionFloat
    0.1.0 Beta** and select **This is a pre-release**. In the notes, list the
    changes and specify Apple Silicon and macOS 15 or newer.
-5. Attach `dist/CaptionFloat-0.1.0-macos-arm64.dmg` and its `.sha256` file.
-   If you sign or notarize the installer after building, regenerate the checksum
-   from the final DMG. Review the draft and choose **Publish release** when ready.
+5. Attach the DMG, its `.sha256` file, and the matching `-ffmpeg-source.zip`
+   from `dist/ffmpeg-release/`. Identify the source ZIP in the release notes.
+   If signing or notarization changes the DMG, regenerate the checksum file
+   for both release assets. Review the draft and choose **Publish release** when ready.
    See [GitHub's release guide](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository).

@@ -18,8 +18,6 @@ if [[ ! -x "$stage/env/bin/pyinstaller" ]]; then
   uv pip install --python "$stage/env/bin/python" \
     ctranslate2==4.8.3 sentencepiece==0.2.3 pyinstaller==6.22.3
 fi
-uv pip install --python "$stage/env/bin/python" imageio-ffmpeg==0.8.2
-ffmpeg=$("$stage/env/bin/python" -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')
 if [[ ! -d "$stage/whisper.cpp-1.9.6" ]]; then
   curl -fLsS --retry 2 https://codeload.github.com/ggml-org/whisper.cpp/tar.gz/refs/tags/v1.9.6 \
     -o "$stage/whisper.tar.gz"
@@ -51,8 +49,10 @@ for binary in whisper-cli whisper-vad-speech-segments; do
   fi
 done
 cp .local-demo/tools/{yt-dlp,node} "$contents/Resources/tools/"
-cp "$ffmpeg" "$contents/Resources/tools/ffmpeg"
-chmod 755 "$contents/Resources/tools/ffmpeg"
+release_dir="$root/dist/ffmpeg-release"
+mkdir -p "$release_dir"
+source_zip="$release_dir/CaptionFloat-$version-ffmpeg-source.zip"
+bash scripts/package-ffmpeg-macos.sh "$stage" "$contents/Resources/tools" "$contents/Resources" "$source_zip"
 ditto "$stage/py-dist/captionfloat-worker" "$contents/Resources/worker"
 "$stage/env/bin/python" scripts/model_assets.py \
   "${CAPTIONFLOAT_MODEL_DIR:-$root/.local-demo}" "$contents/Resources/models"
@@ -79,9 +79,8 @@ plutil -lint "$contents/Info.plist"
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"
 ln -s /Applications "$package/Applications"
-mkdir -p dist
-image="$root/dist/CaptionFloat-$version-macos-arm64.dmg"
+image="$release_dir/CaptionFloat-$version-macos-arm64.dmg"
 hdiutil create -ov -volname "$app_name" -srcfolder "$package" -format UDZO "$image"
 hdiutil verify "$image"
-(cd dist && shasum -a 256 "${image##*/}" > "${image##*/}.sha256")
+(cd "$release_dir" && shasum -a 256 "${image##*/}" "${source_zip##*/}" > "${image##*/}.sha256")
 printf 'App: %s\nInstaller: %s\n' "$app" "$image"
