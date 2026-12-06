@@ -1,22 +1,33 @@
+<p align="center"><strong>OFFLINE VIDEO SUBTITLE STUDIO</strong></p>
+
+<h1 align="center">
+  <img src="ui/logo.svg" width="48" height="48" alt="">
+  CaptionFloat
+</h1>
+
+<p align="center"><strong>Transcribe, translate, and watch videos with subtitles on your Mac.</strong></p>
+
 <p align="center">
-  <img src="ui/logo.svg" width="88" height="88" alt="CaptionFloat logo">
+  <img src="https://img.shields.io/badge/macOS-15%2B%20%7C%20Apple%20Silicon-2563eb?style=for-the-badge" alt="macOS 15 or newer on Apple Silicon">
+  <img src="https://img.shields.io/badge/Rust-Tauri%202-b45309?style=for-the-badge" alt="Rust and Tauri 2">
+  <img src="https://img.shields.io/badge/Python-3.12-2563eb?style=for-the-badge" alt="Python 3.12">
+  <br>
+  <img src="https://img.shields.io/badge/Swift-AVFoundation-c2410c?style=for-the-badge" alt="Swift and AVFoundation">
+  <img src="https://img.shields.io/badge/UI-HTML%20%2F%20CSS%20%2F%20JS-4338ca?style=for-the-badge" alt="HTML, CSS, and JavaScript">
+  <img src="https://img.shields.io/badge/FFmpeg-8.1.4-15803d?style=for-the-badge" alt="FFmpeg 8.1.4">
 </p>
 
-# CaptionFloat
+<p align="center">
+  <a href="#install-on-mac">Install</a> ·
+  <a href="#use-captionfloat">Use the app</a> ·
+  <a href="#tech-stack">Tech stack</a> ·
+  <a href="#run-from-source">Run from source</a>
+</p>
 
-CaptionFloat translates the speech in a video into subtitles you can watch in
-its built-in player. Pick a video and a subtitle language, let CaptionFloat
-process the full file, then watch it with synchronized captions. CaptionFloat
-saves the captions on your Mac so you can reopen the video without processing
-it again.
-
-The current beta targets **Apple Silicon Macs with macOS 15 or newer**. Windows
-11 x64 is planned. Captioning works offline with the bundled models and needs no
-account or API key. Downloading a video from a link requires internet access.
-
-[Install](#install-on-mac) · [Use the app](#use-captionfloat) ·
-[Tech stack](#tech-stack) · [Build from source](#run-from-source) ·
-[Publish a release](#publish-a-github-prerelease)
+CaptionFloat processes the full video before playback and saves synchronized
+captions to your local library so you can reopen it later. Captioning works
+offline with the bundled models and needs no account or API key. Downloading a
+video from a link requires internet access. Windows 11 x64 support is planned.
 
 ## Install on Mac
 
@@ -203,46 +214,3 @@ On an Apple Silicon Mac with Command Line Tools, Cargo, CMake, Node.js, and uv, 
 ```sh
 bash scripts/package-macos.sh
 ```
-
-The script builds the `-macos-arm64.dmg`, its SHA-256 file, and the matching
-FFmpeg source ZIP in `dist/ffmpeg-release/`. It compiles a pinned FFmpeg 8.1.4
-build from verified source and bundles its GPL notices in the app.
-First set up the models documented above. Packaging verifies their checksums
-and puts Whisper Small, M2M100, and Silero inside `CaptionFloat.app`. The app also includes
-its audio extractor and inference runtime. Testers don't need a separate
-installation of Homebrew, Python, or Whisper, and can generate captions
-offline on first launch. This local build uses ad-hoc signing and is not
-notarized.
-
-### Mac beta verification
-
-CaptionFloat has one offline Mac edition. The rebuilt Apple Silicon disk image was copied
-into a fresh test folder on a Mac running macOS 26.5.1. The bundled engine
-generated Spanish → English, Bangla → English, and English → Arabic captions
-with network and Homebrew access blocked. The saved-library tests verified
-reopening, relinking, and deletion separately. Moving the copied app also
-moved its bundled models.
-
-Installation and Gatekeeper behavior on a second Mac remain unverified.
-
-## Publish a GitHub prerelease
-
-1. Commit the source changes, then run `git push origin main`.
-2. From that same commit, run `bash scripts/package-macos.sh`. Verify the
-   installer with `(cd dist/ffmpeg-release && shasum -a 256 -c CaptionFloat-0.1.0-macos-arm64.dmg.sha256)`.
-   Install from the image and test offline caption generation and playback.
-3. Before distributing the installer publicly, complete the third-party
-   notices and verify redistribution terms for the bundled models and tools.
-   The packaging script supplies the FFmpeg notices and corresponding source.
-   See [FFmpeg's licensing guidance](https://ffmpeg.org/legal.html).
-   For standard Gatekeeper installation, sign with Developer ID and notarize
-   the installer. See [Apple's notarization guide](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).
-4. On GitHub, open **Releases → Draft a new release**. Create a tag such as
-   `v0.1.0-beta.1` targeting the commit you built. Title it **CaptionFloat
-   0.1.0 Beta** and select **This is a pre-release**. In the notes, list the
-   changes and specify Apple Silicon and macOS 15 or newer.
-5. Attach the DMG, its `.sha256` file, and the matching `-ffmpeg-source.zip`
-   from `dist/ffmpeg-release/`. Identify the source ZIP in the release notes.
-   If signing or notarization changes the DMG, regenerate the checksum file
-   for both release assets. Review the draft and choose **Publish release** when ready.
-   See [GitHub's release guide](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository).
