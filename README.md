@@ -27,7 +27,7 @@
 CaptionFloat processes the full video before playback and saves synchronized
 captions to your local library so you can reopen it later. Captioning works
 offline with the bundled models and needs no account or API key. Downloading a
-video from a link requires internet access. Windows 11 x64 support is planned.
+video from a link requires internet access. Windows 11 x64 has an experimental local-video development path.
 
 ## Install on Mac
 
@@ -196,6 +196,30 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml
 
 Use your own video or generate test audio from the [fixture scripts](fixtures/references.md).
 Models, generated audio, and build artifacts stay outside Git.
+
+## Windows 11 x64 development preview
+
+1. Install Visual Studio Build Tools with **Desktop development with C++**,
+   Rust with the MSVC toolchain, WebView2, Python 3.12 x64 with the Python
+   launcher, and FFmpeg. Confirm FFmpeg is on PATH in a new PowerShell window.
+2. Build or obtain the Windows x64 whisper.cpp 1.9.6 binaries.
+   Keep whisper-cli.exe, whisper-vad-speech-segments.exe, and their DLLs together.
+3. In the CaptionFloat repository, run the setup with that directory, then
+   launch CaptionFloat.
+
+   ~~~powershell
+   .\scripts\setup-windows.ps1 -WhisperBin 'C:\path\to\whisper-bin'
+   cargo run --locked --manifest-path src-tauri/Cargo.toml
+   ~~~
+
+   Setup installs the Python worker dependencies and verifies the model files.
+4. Open a local H.264/AAC MP4 with clear Bangla speech in **Studio & Library**.
+   Pick **Bengali (Bangla) → English**, generate subtitles, and play the video.
+   Restart the app and reopen it from **Saved Videos**. Start a second job and
+   cancel it to check cleanup and retry.
+
+This development workflow still needs a native Windows test. Windows installer
+packaging and the Downloads panel are planned for a later milestone.
 
 ## Project layout
 

@@ -1,3 +1,4 @@
+const isWindows = navigator.userAgent.includes("Windows");
 const { invoke, convertFileSrc, Channel } = window.__TAURI__.core;
 
 const choose = document.querySelector("#choose");
@@ -27,6 +28,10 @@ const deleteDialog = document.querySelector("#delete-dialog");
 const deleteDescription = document.querySelector("#delete-description");
 
 const navButtons = Array.from(document.querySelectorAll(".nav-item"));
+if (isWindows) {
+  document.querySelector('[data-view="downloads"]').hidden = true;
+  document.querySelector(".studio-download-field").hidden = true;
+}
 const viewPanels = {
   studio: document.querySelector("#view-studio"),
   activity: document.querySelector("#view-activity"),
@@ -199,7 +204,7 @@ function findSwappedPair() {
 function updateSelectionSummary() {
   if (!selection) {
     selectedFileLabel.textContent = "Choose a video file to caption";
-    selectedFileHint.textContent = "Supports local videos on your Mac. H.264 video with AAC audio in an MP4 is recommended.";
+    selectedFileHint.textContent = "Supports local videos on your computer. H.264 video with AAC audio in an MP4 is recommended.";
     return;
   }
   selectedFileLabel.textContent = selection[0];
@@ -729,7 +734,7 @@ async function initialize() {
       picker.value = defaultCode;
     }
     updateLanguageMeta();
-    await Promise.all([refreshLibrary(), refreshDownloads()]);
+    await Promise.all([refreshLibrary(), ...(!isWindows ? [refreshDownloads()] : [])]);
   } catch (error) {
     languages = undefined;
     status.textContent = `Could not load available languages. ${error}`;

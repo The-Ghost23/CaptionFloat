@@ -17,7 +17,7 @@ LANGUAGES = json.loads((ROOT / "ui/languages.json").read_text(encoding="utf-8"))
 
 
 def run(args, **kwargs):
-    result = subprocess.run(args, stderr=subprocess.PIPE, text=True, **kwargs)
+    result = subprocess.run(args, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", **kwargs)
     if result.returncode:
         errors = result.stderr.strip().splitlines()
         raise RuntimeError(errors[-1] if errors else f"{Path(args[0]).name} failed")
@@ -105,16 +105,22 @@ def generate(extractor, video, pair, workspace=None, stage=lambda _: None):
         wav = work / "audio.wav"
         output = work / "captions"
         stage("Extracting audio…")
-        run([extractor, video, str(audio)])
-        run(["/usr/bin/afconvert", "-f", "WAVE", "-d", "LEI16@16000", "-c", "1",
-             str(audio), str(wav)])
+        if sys.platform == "win32":
+            run([extractor, "-nostdin", "-v", "error", "-i", video,
+                 "-map", "0:a:0", "-vn", "-ac", "1", "-ar", "16000",
+                 "-c:a", "pcm_s16le", str(wav)], stdout=subprocess.DEVNULL)
+        else:
+            run([extractor, video, str(audio)])
+            run(["/usr/bin/afconvert", "-f", "WAVE", "-d", "LEI16@16000", "-c", "1",
+                 str(audio), str(wav)])
+        extension = ".exe" if sys.platform == "win32" else ""
         stage("Finding speech…")
         vad_model = RUNTIME / "ggml-silero-v6.2.0.bin"
         vad_options = ["-vsd", "500"]
         if source == "bn":
             vad_options.extend(["-vt", "0.35", "-vspd", "120", "-vp", "150"])
         speech = run([
-            str(TOOLS / "whisper-vad-speech-segments"), "-np", *vad_options,
+            str(TOOLS / f"whisper-vad-speech-segments{extension}"), "-np", *vad_options,
             "-vm", str(vad_model), "-f", str(wav),
         ], stdout=subprocess.PIPE)
         regions = [(round(float(start) * 10), round(float(end) * 10))
@@ -123,13 +129,13 @@ def generate(extractor, video, pair, workspace=None, stage=lambda _: None):
             raise RuntimeError("No speech was found in the video.")
         stage("Translating speech…" if direct else "Transcribing speech…")
         run([
-            str(TOOLS / "whisper-cli"), "--vad", *vad_options, "-vm", str(vad_model),
+            str(TOOLS / f"whisper-cli{extension}"), "--vad", *vad_options, "-vm", str(vad_model),
             "-m", str(model),
             "-l", source, "-t", "4", "-f", str(wav), "-oj", "-of", str(output),
             *(["-tr"] if direct else []),
             *(["-ml", "80", "-sow"] if direct else []),
         ], stdout=subprocess.DEVNULL)
-        transcript = json.loads(output.with_suffix(".json").read_text())["transcription"]
+        transcript = json.loads(output.with_suffix(".json").read_text(encoding="utf-8"))["transcription"]
 
     segments = align_segments(transcript, regions)
     if not segments:

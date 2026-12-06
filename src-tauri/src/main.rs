@@ -1,10 +1,10 @@
 #[cfg(target_os = "macos")]
 mod download;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 mod languages;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 mod library;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 mod video;
 
 fn main() {
@@ -30,6 +30,29 @@ fn main() {
                 download::open_downloaded_video,
                 download::list_downloaded_videos,
                 download::delete_downloaded_video,
+                video::start_processing,
+                video::processing_status,
+                video::cancel_processing,
+                video::set_player_fullscreen,
+                library::list_saved_videos,
+                library::open_saved_video,
+                library::delete_saved_video,
+                languages::supported_languages
+            ])
+    };
+    #[cfg(windows)]
+    let builder = {
+        use tauri::Manager;
+        builder
+            .manage(video::SelectedVideo::default())
+            .manage(video::ProcessingVideo::default())
+            .on_window_event(|window, event| {
+                if matches!(event, tauri::WindowEvent::Destroyed) {
+                    window.state::<video::ProcessingVideo>().stop_on_close();
+                }
+            })
+            .invoke_handler(tauri::generate_handler![
+                video::choose_video,
                 video::start_processing,
                 video::processing_status,
                 video::cancel_processing,
